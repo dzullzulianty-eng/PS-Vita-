@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -229,6 +229,13 @@ private fun GameFeatureCard(
     firmwareReady: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val readyToLaunch = game != null && initialized && firmwareReady && !loading
+    val statusColor = when {
+        readyToLaunch -> AotGreen
+        loading || !initialized || (game != null && !firmwareReady) -> AotGold
+        else -> AotRed
+    }
+
     Surface(
         modifier = modifier.heightIn(min = 290.dp),
         shape = RoundedCornerShape(24.dp),
@@ -301,12 +308,9 @@ private fun GameFeatureCard(
                 }
 
                 Surface(
-                    color = if (game != null) AotGreen.copy(alpha = 0.13f) else AotRed.copy(alpha = 0.13f),
+                    color = statusColor.copy(alpha = 0.13f),
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        (if (game != null) AotGreen else AotRed).copy(alpha = 0.48f)
-                    )
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.48f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -317,16 +321,17 @@ private fun GameFeatureCard(
                             Modifier
                                 .size(7.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (game != null) AotGreen else AotRed)
+                                .background(statusColor)
                         )
                         Text(
                             text = when {
                                 loading -> "CHECKING GAME DATA…"
-                                game != null -> "GAME INSTALLED  /  READY TO LAUNCH"
                                 !initialized -> "EMULATOR SETUP REQUIRED"
-                                else -> "GAME DATA NOT FOUND"
+                                game == null -> "GAME DATA NOT FOUND"
+                                !firmwareReady -> "FIRMWARE REQUIRED"
+                                else -> "GAME INSTALLED  /  READY TO LAUNCH"
                             },
-                            color = if (game != null) AotGreen else AotText,
+                            color = statusColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.55.sp
@@ -347,8 +352,12 @@ private fun GameFeatureCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MetadataPill("TITLE ID", game.titleId)
-                        MetadataPill("REGION", AotGameCatalog.regionFor(game.titleId))
+                        MetadataPill("TITLE ID", game.titleId, modifier = Modifier.weight(1f))
+                        MetadataPill(
+                            "REGION",
+                            AotGameCatalog.regionFor(game.titleId),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     if (installedRegionCount > 1) {
                         Text(
@@ -581,8 +590,13 @@ private fun RuntimeInfoPanel(
 }
 
 @Composable
-private fun MetadataPill(label: String, value: String) {
+private fun MetadataPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
+        modifier = modifier,
         color = AotPanelHighlight,
         shape = RoundedCornerShape(7.dp)
     ) {
