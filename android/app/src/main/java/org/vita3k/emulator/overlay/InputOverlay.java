@@ -12,7 +12,9 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
@@ -53,6 +55,9 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   };
 
   private int mOverlayMask = 0;
+  private boolean mAotThemeActive = false;
+  private final Paint mAotOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mAotMarkerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private boolean mIsInEditMode = false;
   private boolean mAutoHideEnabled = true;
   private boolean mAllowVirtualController = true;
@@ -109,6 +114,13 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
     // Force draw
     setWillNotDraw(false);
+
+    // A restrained Survey Corps-inspired trim is drawn only for supported AOT title IDs.
+    mAotOutlinePaint.setColor(android.graphics.Color.argb(210, 196, 166, 107));
+    mAotOutlinePaint.setStyle(Paint.Style.STROKE);
+    mAotOutlinePaint.setStrokeWidth(1.5f * getResources().getDisplayMetrics().density);
+    mAotMarkerPaint.setColor(android.graphics.Color.argb(220, 185, 75, 75));
+    mAotMarkerPaint.setStyle(Paint.Style.FILL);
 
     // Request focus for the overlay so it has priority on presses.
     requestFocus();
@@ -229,6 +241,9 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
       }
 
       button.draw(canvas);
+      if (mAotThemeActive) {
+        drawAotButtonAccent(canvas, button);
+      }
     }
 
     if (!mHideOverlayButtons)
@@ -236,11 +251,17 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
       for (InputOverlayDrawableDpad dpad : overlayDpads)
       {
         dpad.draw(canvas);
+        if (mAotThemeActive) {
+          drawAotDpadAccent(canvas, dpad);
+        }
       }
 
       for (InputOverlayDrawableJoystick joystick : overlayJoysticks)
       {
         joystick.draw(canvas);
+        if (mAotThemeActive) {
+          drawAotJoystickAccent(canvas, joystick);
+        }
       }
     }
   }
@@ -915,11 +936,78 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     return mLayout.normalized();
   }
 
+  private static boolean isAotTitleId(String titleId)
+  {
+    if (titleId == null)
+      return false;
+
+    String normalized = titleId.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+    return "PCSB00898".equals(normalized)
+            || "PCSE00812".equals(normalized)
+            || "PCSG00762".equals(normalized)
+            || "PCSH00253".equals(normalized)
+            || "PCSH00257".equals(normalized);
+  }
+
+  private void drawAotButtonAccent(Canvas canvas, InputOverlayDrawableButton button)
+  {
+    Rect bounds = button.getBounds();
+    if (bounds.isEmpty())
+      return;
+
+    float density = getResources().getDisplayMetrics().density;
+    RectF frame = new RectF(bounds);
+    frame.inset(2.0f * density, 2.0f * density);
+    float radius = Math.min(frame.width(), frame.height()) * 0.20f;
+    canvas.drawRoundRect(frame, radius, radius, mAotOutlinePaint);
+
+    float markerY = frame.bottom - 3.5f * density;
+    canvas.drawLine(
+            frame.centerX() - 5.0f * density,
+            markerY,
+            frame.centerX() + 5.0f * density,
+            markerY,
+            mAotMarkerPaint);
+  }
+
+  private void drawAotDpadAccent(Canvas canvas, InputOverlayDrawableDpad dpad)
+  {
+    Rect bounds = dpad.getBounds();
+    if (bounds.isEmpty())
+      return;
+
+    float density = getResources().getDisplayMetrics().density;
+    float radius = Math.min(bounds.width(), bounds.height()) * 0.48f;
+    canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, mAotOutlinePaint);
+    canvas.drawCircle(
+            bounds.exactCenterX(),
+            bounds.exactCenterY(),
+            radius - 3.0f * density,
+            mAotMarkerPaint);
+  }
+
+  private void drawAotJoystickAccent(Canvas canvas, InputOverlayDrawableJoystick joystick)
+  {
+    Rect bounds = joystick.getBounds();
+    if (bounds.isEmpty())
+      return;
+
+    float radius = Math.min(bounds.width(), bounds.height()) * 0.49f;
+    canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, mAotOutlinePaint);
+  }
+
   public void refreshOverlayScope(String scopeId)
   {
+    boolean nextAotThemeActive = isAotTitleId(scopeId);
+    boolean themeChanged = mAotThemeActive != nextAotThemeActive;
+    mAotThemeActive = nextAotThemeActive;
+
     boolean allowGameOverride = OverlayStore.hasGameOverride(getContext(), scopeId);
     OverlayState state = OverlayStore.resolveState(getContext(), scopeId, allowGameOverride);
     applyResolvedState(state, true);
+    if (themeChanged) {
+      invalidate();
+    }
   }
 
   public void rebindController()
