@@ -120,7 +120,8 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     mAotOutlinePaint.setStyle(Paint.Style.STROKE);
     mAotOutlinePaint.setStrokeWidth(1.5f * getResources().getDisplayMetrics().density);
     mAotMarkerPaint.setColor(android.graphics.Color.argb(220, 185, 75, 75));
-    mAotMarkerPaint.setStyle(Paint.Style.FILL);
+    mAotMarkerPaint.setStyle(Paint.Style.STROKE);
+    mAotMarkerPaint.setStrokeWidth(1.0f * getResources().getDisplayMetrics().density);
 
     // Request focus for the overlay so it has priority on presses.
     requestFocus();
