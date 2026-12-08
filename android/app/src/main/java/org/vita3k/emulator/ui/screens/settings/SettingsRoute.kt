@@ -377,6 +377,7 @@ fun SettingsRoute(
             OverlayLayoutEditorDialog(
                 overlayConfig = overlayState.config,
                 overlayLayout = overlayState.layout,
+                scopeId = if (isPerApp) overlayScopeId else null,
                 onDismiss = { updatedLayout ->
                     overlayState = overlayState.copy(layout = updatedLayout)
                     showOverlayEditor = false
