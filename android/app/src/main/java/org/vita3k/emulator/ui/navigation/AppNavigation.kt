@@ -27,8 +27,9 @@ import androidx.navigation.navArgument
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.data.AppStorage
 import org.vita3k.emulator.data.AppInfo
+import org.vita3k.emulator.data.AotGameCatalog
 import org.vita3k.emulator.ui.screens.AppInfoSheet
-import org.vita3k.emulator.ui.screens.AppsListScreen
+import org.vita3k.emulator.ui.screens.aot.AotDashboardScreen
 import org.vita3k.emulator.ui.screens.InitialSetupScreen
 import org.vita3k.emulator.ui.screens.ArchiveInstallSourceDialog
 import org.vita3k.emulator.ui.screens.InstallBottomSheet
@@ -52,16 +53,21 @@ private const val ROUTE_APPS_LIST = "apps_list"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_USER_MANAGEMENT = "users"
 private const val ROUTE_TROPHIES = "trophies"
-private const val ROUTE_CUSTOM_CONFIG = "settings/custom/{titleId}?appName={appName}"
+private const val ROUTE_CUSTOM_CONFIG = "settings/custom/{titleId}?appName={appName}&openControls={openControls}"
 private const val ARG_TITLE_ID = "titleId"
 private const val ARG_APP_NAME = "appName"
+private const val ARG_OPEN_CONTROLS = "openControls"
 private val FIRMWARE_EXTENSIONS = setOf(".pup")
 private val PKG_EXTENSIONS = setOf(".pkg")
 private val ARCHIVE_EXTENSIONS = setOf(".zip", ".vpk")
 private val LICENSE_EXTENSIONS = setOf(".bin", ".rif")
 
-private fun customConfigRoute(titleId: String, appName: String): String {
-    return "settings/custom/${Uri.encode(titleId)}?appName=${Uri.encode(appName)}"
+private fun customConfigRoute(
+    titleId: String,
+    appName: String,
+    openControls: Boolean = false
+): String {
+    return "settings/custom/${Uri.encode(titleId)}?appName=${Uri.encode(appName)}&openControls=$openControls"
 }
 
 private fun isTrophyRoute(route: String?): Boolean = route == ROUTE_TROPHIES
@@ -258,64 +264,35 @@ fun AppNavigation(
         }
 
         composable(ROUTE_APPS_LIST) {
-            AppsListScreen(
-                apps = appsListViewModel.apps,
+            val matchingGames = AotGameCatalog.matchingApps(appsListViewModel.apps)
+            val selectedGame = AotGameCatalog.findInstalledGame(appsListViewModel.apps)
+
+            AotDashboardScreen(
+                game = selectedGame,
+                installedRegionCount = matchingGames.size,
                 initialized = appsListViewModel.initialized,
                 loading = appsListViewModel.loading,
+                firmwareReady = appsListViewModel.firmwareInstallState.hasRequiredComponents,
                 appVersion = appsListViewModel.appVersion,
-                searchQuery = appsListViewModel.searchQuery,
-                sortOption = appsListViewModel.sortOption,
-                viewMode = appsListViewModel.viewMode,
-                updateCheckInProgress = appsListViewModel.updateCheckInProgress,
-                updateCheckResult = appsListViewModel.updateCheckResult,
-                firmwareInstallState = appsListViewModel.firmwareInstallState,
-                actionInProgress = appsListViewModel.actionInProgress,
-                actionResultMessage = appsListViewModel.actionResultMessage,
-                selectionMode = appsListViewModel.selectionMode,
-                selectedAppIds = appsListViewModel.selectedAppIds,
-                resolveAvailableActions = { app -> appsListViewModel.getAvailableActions(app.titleId) },
-                onAppSelected = { app -> onAppLaunch(app) },
-                onRunAppAction = { app, action -> appsListViewModel.runAppAction(app, action) },
-                onPrepareAppActions = { app -> appsListViewModel.prepareAppActions(app) },
-                onShowAppInfo = { app -> appsListViewModel.showAppInfo(app) },
-                onToggleAppSelection = { app -> appsListViewModel.toggleAppSelection(app) },
-                onSetSelectionMode = { enabled -> appsListViewModel.updateSelectionMode(enabled) },
-                onSelectAllVisible = { appsListViewModel.selectAllVisibleApps() },
-                onRunBatchDeleteSelected = { appsListViewModel.runBatchDeleteSelected() },
-                onDismissActionResult = { appsListViewModel.dismissActionResult() },
-                onSearchChanged = { appsListViewModel.setSearch(it) },
-                onSortChanged = { appsListViewModel.setSort(it) },
-                onViewModeToggle = { appsListViewModel.toggleViewMode() },
-                onCheckForUpdates = { appsListViewModel.checkForUpdates() },
-                onDismissUpdateCheckResult = { appsListViewModel.dismissUpdateCheckResult() },
-                onRefresh = { appsListViewModel.refreshAppsList(syncCompatibility = true) },
-                onInstallClick = { installViewModel.showSheet() },
-                onOpenSettings = {
-                    navController.navigate(ROUTE_SETTINGS) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenTrophyManager = {
-                    navController.navigate(ROUTE_TROPHIES) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenUserManagement = {
-                    navController.navigate(ROUTE_USER_MANAGEMENT) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenWelcomeScreen = {
-                    navController.navigate(ROUTE_INITIAL_SETUP_MANUAL) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenCustomConfig = { app ->
+                onLaunchGame = onAppLaunch,
+                onInstallGame = { installViewModel.showSheet() },
+                onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
+                onOpenGameSettings = { app ->
                     navController.navigate(customConfigRoute(app.titleId, app.title)) {
                         launchSingleTop = true
                     }
                 },
-                onCreateAppShortcut = onCreateAppShortcut
+                onOpenControls = { app ->
+                    navController.navigate(customConfigRoute(app.titleId, app.title, openControls = true)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenEmulatorSettings = {
+                    navController.navigate(ROUTE_SETTINGS) {
+                        launchSingleTop = true
+                    }
+                },
+                onRefresh = { appsListViewModel.refreshAppsList(syncCompatibility = true) }
             )
         }
 
@@ -355,6 +332,10 @@ fun AppNavigation(
                 navArgument(ARG_APP_NAME) {
                     type = NavType.StringType
                     defaultValue = ""
+                },
+                navArgument(ARG_OPEN_CONTROLS) {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { backStackEntry ->
@@ -363,6 +344,7 @@ fun AppNavigation(
                 ?.takeIf { it.isNotBlank() }
                 ?: appsListViewModel.apps.firstOrNull { it.titleId == titleId }?.title
                 ?: titleId
+            val openControls = backStackEntry.arguments?.getBoolean(ARG_OPEN_CONTROLS) == true
 
             SettingsRoute(
                 titleId = titleId,
@@ -372,7 +354,8 @@ fun AppNavigation(
                 onBack = {
                     appsListViewModel.refreshAppsList()
                     navController.popBackStack()
-                }
+                },
+                openControlsEditorInitially = openControls
             )
         }
     }

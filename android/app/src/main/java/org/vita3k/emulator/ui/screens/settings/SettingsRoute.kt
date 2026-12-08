@@ -83,7 +83,8 @@ fun SettingsRoute(
     appName: String? = null,
     viewModel: SettingsViewModel,
     onStorageChanged: () -> Unit = {},
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    openControlsEditorInitially: Boolean = false
 ) {
     LaunchedEffect(titleId) {
         if (!viewModel.isLoaded(titleId)) {
@@ -116,6 +117,9 @@ fun SettingsRoute(
     var searchActive by rememberSaveable(titleId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showOverlayEditor by rememberSaveable(titleId) { mutableStateOf(false) }
+    var initialControlsEditorShown by rememberSaveable(titleId, openControlsEditorInitially) {
+        mutableStateOf(false)
+    }
     var pendingRestartSettings by remember { mutableStateOf<List<RestartRequiredSetting>?>(null) }
     var closeAfterRestartNotice by remember { mutableStateOf(false) }
 
@@ -154,7 +158,7 @@ fun SettingsRoute(
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    LaunchedEffect(settingsLoaded, titleId, viewModel.hasCustomConfig) {
+    LaunchedEffect(settingsLoaded, titleId, viewModel.hasCustomConfig, openControlsEditorInitially) {
         if (settingsLoaded) {
             val loaded = OverlayStore.resolveState(
                 context = context,
@@ -163,6 +167,11 @@ fun SettingsRoute(
             )
             overlayState = loaded
             originalOverlayState = loaded
+
+            if (openControlsEditorInitially && !initialControlsEditorShown) {
+                showOverlayEditor = true
+                initialControlsEditorShown = true
+            }
         }
     }
 
@@ -368,6 +377,7 @@ fun SettingsRoute(
             OverlayLayoutEditorDialog(
                 overlayConfig = overlayState.config,
                 overlayLayout = overlayState.layout,
+                scopeId = if (isPerApp) overlayScopeId else null,
                 onDismiss = { updatedLayout ->
                     overlayState = overlayState.copy(layout = updatedLayout)
                     showOverlayEditor = false

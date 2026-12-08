@@ -27,6 +27,7 @@ import org.vita3k.emulator.ui.components.OverlayEditorPalette
 internal fun OverlayLayoutEditorDialog(
     overlayConfig: OverlayConfig,
     overlayLayout: OverlayLayout,
+    scopeId: String? = null,
     onDismiss: (OverlayLayout) -> Unit
 ) {
     val context = LocalContext.current
@@ -49,6 +50,7 @@ internal fun OverlayLayoutEditorDialog(
             factory = { viewContext ->
                 InputOverlay(viewContext).apply {
                     overlayView = this
+                    scopeId?.takeIf { it.isNotBlank() }?.let(::refreshOverlayScope)
                     setLayout(overlayLayout)
                     setAllowVirtualController(false)
                     setAutoHideEnabled(false)
@@ -60,6 +62,7 @@ internal fun OverlayLayoutEditorDialog(
             },
             update = { view ->
                 overlayView = view
+                scopeId?.takeIf { it.isNotBlank() }?.let(view::refreshOverlayScope)
                 view.setLayout(overlayLayout)
                 view.setAllowVirtualController(false)
                 view.setAutoHideEnabled(false)
